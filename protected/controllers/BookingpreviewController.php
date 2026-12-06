@@ -21,6 +21,30 @@ class BookingpreviewController extends Controller
 		$this->layout = '';
 		$this->renderPartial('previewDuplicateBack',$data);
 	}
+
+	public function actionApplicationform($id)
+	{
+		$this->renderApplicationPrint($id, 'form');
+	}
+
+	public function actionApplicationterms($id)
+	{
+		$this->renderApplicationPrint($id, 'terms');
+	}
+
+	protected function renderApplicationPrint($id, $printPage)
+	{
+		$booking = CustomerPlots::model()->findByPk($id);
+		if (!$booking) {
+			throw new CHttpException(404, 'Booking not found.');
+		}
+
+		$this->layout = '';
+		$this->renderPartial('application_form_print', array(
+			'booking' => $booking,
+			'printPage' => $printPage,
+		));
+	}
 	
 	public function actionWelcome($id)
 	{
@@ -70,14 +94,32 @@ class BookingpreviewController extends Controller
         
             // (Optional) trim values
             foreach ($rows as $rk => &$r) {
+                $r['date']     = isset($r['date'])     ? trim($r['date'])     : '';
                 $r['heading1'] = isset($r['heading1']) ? trim($r['heading1']) : '';
                 $r['heading2'] = isset($r['heading2']) ? trim($r['heading2']) : '';
-                $r['value']    = isset($r['value'])    ? trim($r['value'])    : '';
+                $r['value']    = $this->stripAmountCommas(isset($r['value']) ? trim($r['value']) : '');
+                $months        = $this->stripAmountCommas(isset($r['value_months']) ? trim($r['value_months']) : '');
+                $extra         = $this->stripAmountCommas(isset($r['value_extra']) ? trim($r['value_extra']) : '');
+
+                $isRepeatHeading = $this->isRepeatInstallmentHeading($r['heading1'], $r['heading2']);
+                if ($isRepeatHeading) {
+                    $r['installment'] = $r['value'];
+                    $r['months'] = $months;
+                    if ($extra === '' && $r['value'] !== '' && $months !== '' && is_numeric($r['value']) && is_numeric($months)) {
+                        $extra = (string)((float)$r['value'] * (float)$months);
+                    }
+                    $r['total'] = $extra;
+                    $r['value'] = $this->mergeMonthlyInstallmentValue($r['value'], $months, $extra);
+                } else {
+                    unset($r['installment'], $r['months'], $r['total']);
+                }
+
+                unset($r['value_extra'], $r['value_months']);
             }
             unset($r);
         
             // Wrap as required
-            $payload = ['rows' => $rows,'cop'=>@$_POST['cost_of_plot']];
+            $payload = ['rows' => $rows,'cop'=>$this->stripAmountCommas(@$_POST['cost_of_plot'])];
             //print_r($payload);exit;
             // Pretty JSON
             $jsonOut = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
@@ -89,6 +131,48 @@ class BookingpreviewController extends Controller
         }
 		   
 		$this->renderPartial('add_payment_schedule',$data);
+	}
+
+	private function isRepeatInstallmentHeading($heading1, $heading2)
+	{
+		$values = array(
+			strtolower(trim((string)$heading1)),
+			strtolower(trim((string)$heading2)),
+		);
+		$types = array(
+			'monthly',
+			'monthly installment',
+			'yearly',
+			'half yearly',
+			'quarterly',
+			'quarterly installment',
+		);
+		foreach ($values as $value) {
+			if (in_array($value, $types, true)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private function mergeMonthlyInstallmentValue($installment, $months, $total)
+	{
+		$installment = trim((string)$installment);
+		$months = trim((string)$months);
+		$total = trim((string)$total);
+		if ($installment === '' && $months === '' && $total === '') {
+			return '';
+		}
+		if ($months === '') {
+			return $total !== '' ? ($installment === '' ? $total : $installment.' = '.$total) : $installment;
+		}
+		$main = $installment.' x '.$months;
+		return $total !== '' ? $main.' = '.$total : $main;
+	}
+
+	private function stripAmountCommas($value)
+	{
+		return str_replace(',', '', (string)$value);
 	}
 	
 	public function actionAddpssoftware($id)

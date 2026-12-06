@@ -12,6 +12,8 @@
 // exit;
 $det = $this->getPlotLedgerDetail($booking->id);
 $dues = $this->calculateBookingDues($booking->id);
+$plotTotalAmount = $this->plotTotal(@$booking->plot->id, false);
+$dealerCommission = ($booking->agent_id && $booking->agent) ? $booking->agent->getBookingCommissionBreakdown($booking, $plotTotalAmount) : null;
 $buttonClass = 'hide';
 if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
     $buttonClass = '';
@@ -24,6 +26,16 @@ if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
     .hide{
         display: none!important;
     }
+    .booking-top-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin: 0 0 24px;
+    }
+    .booking-top-buttons .btn {
+        margin: 0;
+    }
 </style>
 <div class="row">
     <div class="col-lg-12">
@@ -34,162 +46,38 @@ if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
             }
         ?>
         <h1 class="page-header">View Booking (<?php echo $this->getBookingRegNo($booking->id)?>)</h1><br/>
-        <?php if($booking->status!=3){?>
+        <?php if($booking->status!=3 && !empty($dues['due_items'])){ ?>
             <table width="100%" class="table table-striped table-bordered table-hover">
                 <thead style="color: #3c763d;background-color: #dff0d8;    text-transform: UPPERCASE;font-weight: bold;">
-                    <th>Monthly Amount</th>
-                    <th>Elapsed Months</th>
-                    <th>Months Paid</th>
+                    <th>Payment Mode</th>
+                    <th>Due Date</th>
+                    <th>Scheduled</th>
+                    <th>Paid</th>
                     <th>Due Months</th>
-                    <th>Total Paid</th>
-                    <th>Remaining Balance</th>
-                    <th>Total Due</th>
+                    <th>Due Amount</th>
                 </thead>
                 <tbody>
+                    <?php foreach ($dues['due_items'] as $dueItem): ?>
                     <tr>
-                        <td><b><?php echo 'PKR '.number_format(@$dues['monthly_amount'],2,'.',',');?></b></td>
-                        <td><?php echo (int)@$dues['elapsed_months'];?></td>
-                        <td><?php echo @$dues['months_paid'];?></td>
-                        <td><b><?php echo @$dues['due_months'];?></b></td>
-                        <td><?php echo 'PKR '.number_format(@$dues['total_paid'],2,'.',',');?></td>
-                        <td><?php echo 'PKR '.number_format(@$dues['remaining_balance'],2,'.',',');?></td>
-                        <td><b><?php echo 'PKR '.number_format(@$dues['due_amount'],2,'.',',');?></b></td>
+                        <td><b><?php echo CHtml::encode($dueItem['label']); ?></b></td>
+                        <td><?php echo !empty($dueItem['due_date']) ? date('d M, Y', strtotime($dueItem['due_date'])) : '-'; ?></td>
+                        <td><?php echo 'PKR '.number_format(@$dueItem['scheduled_amount'], 2, '.', ','); ?></td>
+                        <td><?php echo 'PKR '.number_format(@$dueItem['paid_amount'], 2, '.', ','); ?></td>
+                        <td><?php echo !empty($dueItem['is_monthly']) ? @$dueItem['due_months'] : '-'; ?></td>
+                        <td><b><?php echo 'PKR '.number_format(@$dueItem['due_amount'], 2, '.', ','); ?></b></td>
+                    </tr>
+                    <?php endforeach; ?>
+                    <tr style="background-color: #fcf8e3; font-weight: bold;">
+                        <td colspan="5">Total Due</td>
+                        <td><?php echo 'PKR '.number_format(@$dues['due_amount'], 2, '.', ','); ?></td>
                     </tr>
                 </tbody>
             </table>
-            
-            <table width="100%" class="hide table table-striped table-bordered table-hover">
-                <thead style="color: #3c763d;background-color: #dff0d8;    text-transform: UPPERCASE;font-weight: bold;">
-                    <th>Booking Dues Summary</th>
-                    <th>Total Dues</th>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td><?php echo $det['html'];?></td>
-                        <td><b><?php echo 'PKR '.number_format(@$det['amount'],2,'.',',');?></b></td>
-                    </tr>
-                </tbody>
-            </table>
-        <?php }?>
-        <div class="buttonsDiv <?php echo $buttonClass?>">
-        <?php if(empty($booking->customerPlotCancelled) && $booking->status!=3){?>
-            <span class=" hide "><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/bookingpreview/duplicate/<?php echo $booking->id?>"><button class="btn btn-info btn-sm">Generate Booking Form</button></a></span>
-
-            <?php if($userModel['user_type']['id'] == 1){?>
-            <span class=" hide "><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/booking/bookingtransferletter/<?php echo $booking->id?>"><button class="btn btn-info btn-sm">Generate Transfer Letter</button></a></span>
-            <?php }?>
-            <!--<span  class="" ><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/plot/getpaymentscheduleorig/id/<?php echo $booking->plot->id?>/booking/<?php echo $booking->id?>"><button class="btn btn-warning btn-sm">Payment Schedule</button></a></span>-->
-
-            <?php if($userModel['user_type']['id'] == 1){?>
-                
-
-                <span class=" hide "><a class="performTask" href="<?php echo Yii::app()->baseUrl?>/api/messages/type/booking/id/<?php echo $booking->id?>"><button type="button"  class="btn btn-primary btn-sm">Booking Message</button></a></span>
-
-
-                <span class=" hide "><a href="javascript:void(0)"><button data-toggle="modal" data-target="#generateCert" type="button"  class="btn btn-info btn-sm">Generate Certificate</button></a></span>&nbsp;
-                
-             <?php } ?>
-
-              <?php if($userModel['user_type']['id'] == 1){?>
-
-                    <?php if($booking->flag_status==2){?>
-                        <span class=" hide "><button type="button"  class="btn btn-success btn-sm">Received By Customer</button></span>&nbsp;
-                    <?php } else if($booking->flag_status==1){?>
-                        <span class=" hide "><a href="<?php echo Yii::app()->baseUrl?>/api/setbookingflag/view/1/flag/2/booking/<?php echo $booking->id?>"><button type="button"  class="flagLink btn btn-primary btn-sm">Rec By Customer?</button></a></span>&nbsp;
-                    <?php } else{?>
-                        <span class=" hide "><a href="<?php echo Yii::app()->baseUrl?>/api/setbookingflag/view/1/flag/1/booking/<?php echo $booking->id?>"><button type="button"  class="flagLink btn btn-danger btn-sm">File Complete?</button></a></span>&nbsp;
-                    <?php } ?>
-                    
-                
-
-                    <span class="hide"><a id="cancelBooking" href="<?php echo Yii::app()->baseUrl?>/booking/cancel/<?php echo $booking->id?>"><button type="button"  class="btn btn-danger btn-sm">Cancel Booking</button></a></span>
-                <?php } ?>    
-                    <span class="hide"><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/bookingpreview/duplicate/<?php echo $booking->id?>"><button type="button"  class="btn btn-success btn-sm">Application Form</button></a></span>
-                    
-                    <span class="hide"><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/bookingpreview/duplicateback/<?php echo $booking->id?>"><button type="button"  class="btn btn-success btn-sm">Terms & Condition</button></a></span>
-                    
-                    <span class="hide"><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/bookingpreview/welcome/<?php echo $booking->id?>"><button type="button"  class="btn btn-success btn-sm">Welcome Letter</button></a></span>
-                    
-                    <span class="hide"><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/bookingpreview/allocation/<?php echo $booking->id?>"><button type="button"  class="btn btn-success btn-sm">Allocation</button></a></span>
-                    
-                    <span class="hide"><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/bookingpreview/confirmation/<?php echo $booking->id?>"><button type="button"  class="btn btn-success btn-sm">Confirmation</button></a></span>
-                    
-                    <span class=""><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/bookingpreview/addps/<?php echo $booking->id?>"><button type="button"  class="btn btn-info btn-sm <?php echo @$buttonClass?>">Add PS</button></a></span>
-                    <span class=" "><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/bookingpreview/payment/<?php echo $booking->id?>"><button type="button"  class="btn btn-success btn-sm">Payment Schedule</button></a></span>
-                    
-                    <span class="hide"><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/bookingpreview/addpssoftware/<?php echo $booking->id?>"><button type="button"  class="btn btn-info btn-sm">Add PS Software</button></a></span>
-                    <span class="hide"><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/bookingpreview/paymentsoftware/<?php echo $booking->id?>"><button type="button"  class="btn btn-success btn-sm">Payment Schedule(Software)</button></a></span>
-                    <span class="hide"><a id="cancelBooking" href="<?php echo Yii::app()->baseUrl?>/booking/cancel/<?php echo $booking->id?>"><button type="button"  class="btn btn-danger btn-sm <?php echo @$buttonClass?>">Cancel Booking</button></a></span>
-
-                    <span class=" "><a href="<?php echo Yii::app()->baseUrl?>/booking/bookingledger/<?php echo $booking->id?>"><button type="button"  class="btn btn-warning btn-sm">Booking Ledger</button></a></span>
-                    <span class=" hide "><a href="javascript:void(0)"><button data-toggle="modal" data-target="#bookingReason" type="button"  class="btn btn-info btn-sm">Block Booking</button></a></span>&nbsp;
-            
-                    <?php if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id']==5){?>
-                    <span class=" hide "><a id="transferBooking" href="<?php echo Yii::app()->baseUrl?>/booking/transfer/<?php echo $booking->id?>"><button type="button"  class="btn btn-success btn-sm">Transfer Booking</button></a></span>
-                    <?php }?>
-            <?php } /*?>                       
-                    <?php if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id']==5){?>
-                    <span><a id="transferBooking" href="<?php echo Yii::app()->baseUrl?>/booking/transferamount/id/<?php echo $booking->id?>/to/<?php echo $booking->id?>"><button type="button"  class="btn btn-success btn-sm">Transfer Transactions</button></a></span>
-                    <?php }?>
-                    <?php */?>
-                    
-                    <?php /*?>
-                    <?php if($userModel['user_type']['id'] == 1){ ?>
-                                        <span><a href="javascript:void()" id="reminderLetter" ><button type="button"  class="btn btn-success btn-sm" data-toggle="modal" data-target="#myModal">Reminder Letter <?php echo ($booking->reminderLettersCount > 0)?' ('.$booking->reminderLettersCount.')':''?></button></a></span>
-                    <?php } else{ ?>
-                        <span><a href="javascript:void()" ><button type="button"  class="btn btn-success btn-sm">Reminder Letter <?php echo ($booking->reminderLettersCount > 0)?' ('.$booking->reminderLettersCount.')':''?></button></a></span>
-                    <?php }  ?>
-
-                     <?php if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id']==5){?>
-
-                    <?php if($extra > 0){ ?>
-                            <span><a href="<?php echo Yii::app()->baseUrl?>/booking/addplantransaction/<?php echo $booking->id?>" id="reminderLetter" ><button type="button"  class="btn btn-success btn-sm">Add Plot Plan Transaction</button></a></span>
-                    <?php } ?>
-                    <?php }?>
-
-                     <?php if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id']==5){?>
-
-                    <span><a href="javascript:void()" id="developmentLetterSingle" ><button type="button"  class="btn btn-success btn-sm" data-toggle="modal" data-target="#myModalLetter">Development Letter</button></a></span>
-                    
-                    <?php }?>
-
-                <?php } else{?>
-                    <span><a id="transferBooking" href="<?php echo Yii::app()->baseUrl?>/booking/transferamount/id/<?php echo $booking->id?>/to/<?php echo $booking->id?>"><button type="button"  class="btn btn-success btn-sm">Transfer Transactions</button></a></span>
-                <?php }?>
-            <?php //}?>
-            <?php */?>
-        <?php if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){?>
-            <?php if(empty($booking->customerPlotCancelled) && $booking->status!=3){?>  
-                        <span class="pull-right" ><a href="<?php echo Yii::app()->baseUrl?>/booking/addtransaction/<?php echo $booking->id?>"><button type="button" class="btn btn-success btn-sm">Add Transaction</button></a></span>
-                        <?php if($userModel['user_type']['id'] == 1){?>
-                    &nbsp;&nbsp;<span class="pull-right" style="margin-right: 10px;"><a href="<?php echo Yii::app()->baseUrl?>/booking/editbooking/<?php echo $booking->id?>"><button type="button" class="btn btn-primary btn-sm">Edit Booking</button></a>&nbsp;&nbsp;
-                        <a href="<?php echo Yii::app()->baseUrl?>/paymentschedule/customschedule/id/<?php echo $booking->id?>"><button type="button" class="hide btn btn-primary btn-sm">Custom Payment Schedule</button></a></span>&nbsp;&nbsp;</span>&nbsp;&nbsp;
-                    <?php if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 1){?>
-                    <!--<span class="pull-right" style="margin-right: 10px;"><a href="<?php //echo Yii::app()->baseUrl?>/plot/edit/<?php //echo $booking->plot->id?>"><button type="button" class="btn btn-primary btn-sm">Edit Plot</button></a></span>-->
-                        <?php } }?>
-            <?php } else {  ?>
-            <span class="pull-right" ><a href="<?php echo Yii::app()->baseUrl?>/booking/addtransaction/<?php echo $booking->id?>"><button type="button" class="btn btn-success btn-sm">Add Transaction</button></a></span>
-            <?php }   ?>
-        <?php } else {?>
-            <span class=" "><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/bookingpreview/addps/<?php echo $booking->id?>"><button type="button"  class="btn btn-info btn-sm">Add PS</button></a></span>
-            <span class=" "><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/bookingpreview/payment/<?php echo $booking->id?>"><button type="button"  class="btn btn-success btn-sm">Payment Schedule</button></a></span>
-            <span class="pull-right" style="margin-right: 10px;"><a href="<?php echo Yii::app()->baseUrl?>/plot/edit/<?php echo $booking->plot->id?>"><button type="button" class="btn btn-primary btn-sm">Edit Plot</button></a></span>
-            <?php if(empty($booking->customerPlotCancelled) && $booking->status!=3){?>   
-                <?php //if($booking->blocked !=1 && $userModel['user_type']['id'] == 1) {?>
-                    <span class="pull-right" ><a href="<?php echo Yii::app()->baseUrl?>/booking/addtransaction/<?php echo $booking->id?>"><button type="button" class="btn btn-success btn-sm">Add Transaction</button></a></span>
-                <?php //}  ?>
-            <?php }  ?>
-        <?php }  ?>
-        
-        <span class="pull-right" style="margin-right: 10px;"><a href="<?php echo Yii::app()->baseUrl?>/plot/edit/<?php echo $booking->plot->id?>"><button type="button" class="btn btn-primary btn-sm <?php echo @$buttonClass?>">Edit Plot</button></a></span>
-        
-        <?php //if($userModel['user_type']['id'] != 3){?>
-        &nbsp;&nbsp;<span class="hide pull-right" style="margin-right: 10px;"><a target="_blank" href="<?php echo Yii::app()->baseUrl?>/booking/bookingledger/<?php echo $booking->id?>"><button type="button" class="btn btn-warning btn-sm">Booking Ledger</button></a></span>
-        <?php /*?>
-        <!-- &nbsp;&nbsp;<span class="pull-right" style="margin-right: 10px;"><a href="<?php //echo Yii::app()->baseUrl?>/booking/chargesledger/<?php //echo $booking->id?>"><button type="button" class="btn btn-warning btn-sm">Development Ledger</button></a></span> -->
-        <?php */?>
-    <br/><br/><br/>
-    </div>
+        <?php } ?>
+        <?php $this->renderPartial('_view_buttons', array(
+            'booking' => $booking,
+            'userModel' => $userModel,
+        )); ?>
     <?php
         foreach(Yii::app()->user->getFlashes() as $key => $message) {
             echo '<div class="alert alert-'.$key.' alert-dismissable"><button type="button" class="close" data-dismiss="alert" aria-hidden="true">×</button><b>'.$message.'</b></div>';
@@ -693,7 +581,7 @@ if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
                                     }
                                     ?>
                             
-                                    <?php if ($txn->_source === 'normal' && $txn->plotPaymentMode->mode=='monthly'){ ?>
+                                    <?php /*if ($txn->_source === 'normal' && $txn->plotPaymentMode->mode=='monthly'){ ?>
                                         <br><span style="font-size:10px;">
                                             <?php echo $this->getPlotLedgerDetailSingle(@$booking->id,'monthly',false,$txn->id)?>
                                         </span>
@@ -703,7 +591,7 @@ if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
                                         <br><span style="font-size:10px;">
                                             <?php echo $this->getPlotLedgerDetailSingle(@$booking->id,'yearly',false,$txn->id)?>
                                         </span>
-                                    <?php } ?>
+                                    <?php }*/ ?>
                                 </td>
                             
                                 <td><?php echo ($this->startsWith($txn->transaction_number, '#')) ? $txn->transaction_number : '#'.ltrim($txn->transaction_number,0) ?></td>
@@ -776,7 +664,7 @@ if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
                        <tr><td colspan="3"><b>------</b></td><td colspan="9"><b>------</b></td></tr>
                        <?php */?>
                        <?php $plotTotalText = 0;?>
-                       <tr><td colspan="3"><b>Total</b></td><td colspan="9"><b><?php echo 'Rs. '.number_format($tpp)?></b></td></tr>
+                       <tr><td colspan="3"><b>Total</b></td><td colspan="10"><b><?php echo 'Rs. '.number_format($tpp)?></b></td></tr>
                        <?php $plotTotalText = $booking->plot->total;?>
                        <?php if($booking->plot->discount > 0){?>
                        <!--<tr><td colspan="3"><b>Discount</b></td><td colspan="9"><b><?php //echo 'Rs. '.number_format($booking->plot->discount)?></b></td></tr>-->
@@ -787,13 +675,13 @@ if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
                        
                        
                        <?php if($booking->status==3){?>
-                        <tr><td colspan="3"><b>Paid Total</b></td><td colspan="9"><b><?php echo 'Rs. '.number_format($booking->customerPlotTransactionSumTransfer+$cpttTotal)?></b></td></tr>
-                        <tr><td colspan="3"><b>Balance</b></td><td colspan="9"><b><?php echo 'Rs. '.number_format($plotTotalText-$booking->customerPlotTransactionSumTransfer)?></b></td></tr>
+                        <tr><td colspan="3"><b>Paid Total</b></td><td colspan="10"><b><?php echo 'Rs. '.number_format($booking->customerPlotTransactionSumTransfer+$cpttTotal)?></b></td></tr>
+                        <tr><td colspan="3"><b>Balance</b></td><td colspan="10"><b><?php echo 'Rs. '.number_format($plotTotalText-$booking->customerPlotTransactionSumTransfer)?></b></td></tr>
                        <?php } else {?>
-                        <tr><td colspan="3"><b>Paid Total</b></td><td colspan="9"><b><?php echo 'Rs. '.number_format($booking->customerPlotTransactionSum+$cpttTotal)?></b></td></tr>
+                        <tr><td colspan="3"><b>Paid Total</b></td><td colspan="10"><b><?php echo 'Rs. '.number_format($booking->customerPlotTransactionSum+$cpttTotal)?></b></td></tr>
                        <?php }?>
                        
-                       <tr><td colspan="3"><b>Remaining</b></td><td colspan="9"><b><?php echo 'Rs. '.number_format($tpp-$booking->customerPlotTransactionSum-$cpttTotal)?></b></td></tr>
+                       <tr><td colspan="3"><b>Remaining</b></td><td colspan="10"><b><?php echo 'Rs. '.number_format($tpp-$booking->customerPlotTransactionSum-$cpttTotal)?></b></td></tr>
                        
                     </tbody>
                 </table>
@@ -932,33 +820,161 @@ if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
             </div>
             <!-- /.panel-heading -->
             <div class="panel-body">
-                <!--<h3 style="text-transform: UPPERCASE;font-weight: bold;">Dealer Information</h3>-->
-                <div class="form-group col-lg-3" style="padding-left: 0px;">
-                    <label>Dealer Name</label>
-                    <p><?php echo @$booking->agent->name?></p>
-                </div>
-                <!--<div class="form-group col-lg-3" style="padding-left: 0px;">-->
-                <!--    <label>Sub Dealer Name</label>-->
-                <!--    <p><?php //echo @$booking->agent->name?></p>-->
-                <!--</div>-->
-                <?php //if($userModel['user_type']['id'] == 1){?>
-                <div class="form-group col-lg-2" style="padding-left: 0px;">
-                    <label>Agent Percentage(%)</label>
-                    <p><?php echo number_format(@$booking->agent_percentage,'2','.',',').'%'?></p>
-                </div>
-                
-                <div class="form-group col-lg-2" style="padding-left: 0px;">
-                    <label>Total Amount(B,A,C)</label>
-                    <p><?php echo number_format(@$agentComTotal,'2','.',',')?></p>
-                </div>
-                
-                <div class="form-group col-lg-2" style="padding-left: 0px;">
-                    <label>Agent Commission(PKR)</label>
-                    <p><?php echo $this->Percentage(@$agentComTotal,@$booking->agent_percentage)//echo 'PKR '.number_format(@$booking->agent_percentage,'2','.',',').'/='?></p>
-                </div>
-                <?php //}?>
-                <div class="form-group col-lg-3">
-                    <a href="<?php echo Yii::app()->baseUrl?>/expenses/add?booking_id=<?php echo @$booking->id?>"><button type="button" class="btn btn-success btn-sm <?php echo @$buttonClass?>">Add Commision</button></a>
+                <?php
+                $isSubDealer = ($dealerCommission && !empty($dealerCommission['is_sub_agent']) && $dealerCommission['parent'] && (int)$dealerCommission['agent']->parent_id > 0);
+                $agentPayout = ($booking->agent_id && $booking->agent) ? $booking->agent->getCommissionPayoutPlan($booking, $plotTotalAmount, 'agent') : null;
+                $parentPayout = ($isSubDealer && $booking->agent) ? $booking->agent->getCommissionPayoutPlan($booking, $plotTotalAmount, 'parent') : null;
+                $agentPaid = function ($agentId, $agentName) use ($expenses, $isSubDealer, $booking) {
+                    $paid = 0;
+                    if (empty($expenses)) {
+                        return 0;
+                    }
+                    foreach ($expenses as $ex) {
+                        if ((int)$ex->status !== 1) {
+                            continue;
+                        }
+                        $eid = isset($ex->agent_id) ? (int)$ex->agent_id : 0;
+                        if ($eid > 0) {
+                            if ($eid === (int)$agentId) {
+                                $paid += (float)$ex->amount;
+                            }
+                            continue;
+                        }
+                        if (!$isSubDealer) {
+                            $paid += (float)$ex->amount;
+                        } elseif ($agentName !== '' && strcasecmp(trim((string)$ex->paid_to), trim($agentName)) === 0) {
+                            $paid += (float)$ex->amount;
+                        }
+                    }
+                    return $paid;
+                };
+                $addCommissionBtn = function ($agentId, $agentName, $dueAmount, $role = 'agent') use ($booking, $buttonClass, $agentPaid, $plotTotalAmount) {
+                    $paid = $agentPaid($agentId, $agentName);
+                    if ((float)$dueAmount > 0 && round($paid, 2) >= round((float)$dueAmount, 2)) {
+                        return '';
+                    }
+                    $next = 0;
+                    if ($booking->agent) {
+                        $next = $booking->agent->getAddCommissionButtonAmount($booking, $plotTotalAmount, $paid, $role);
+                    }
+                    if ($next <= 0) {
+                        return '';
+                    }
+                    $commHash = Agents::encodeCommissionAmount($booking->id, $agentId, $next, $role);
+                    $url = Yii::app()->baseUrl.'/expenses/add?booking_id='.(int)$booking->id.'&agent_id='.(int)$agentId.'&comm_hash='.urlencode($commHash);
+                    return '<a href="'.CHtml::encode($url).'"><button type="button" class="btn btn-success btn-xs '.$buttonClass.'">Add Commision</button></a>';
+                };
+                $remainingAmount = function ($agentId, $agentName, $dueAmount) use ($agentPaid) {
+                    $paid = $agentPaid($agentId, $agentName);
+                    return max(0, round((float)$dueAmount - $paid, 2));
+                };
+                $paidAmount = function ($agentId, $agentName) use ($agentPaid) {
+                    return round($agentPaid($agentId, $agentName), 2);
+                };
+                $formatPayout = function ($plan) {
+                    //echo '<pre>';print_r($plan);
+                    if (!$plan) {
+                        return array('monthly' => '-', 'comm' => '-', 'months' => '-');
+                    }
+                    $monthly = (float)$plan['monthly_installment'];
+                    $comm = (float)$plan['monthly_commission'];
+                    $months = (int)$plan['months_total'];
+                    $percent = rtrim(rtrim(number_format((float)$plan['payout_percent'], 2, '.', ''), '0'), '.');
+                    return array(
+                        'monthly' => number_format($monthly),
+                        'comm' => number_format($comm).' ('.$percent.'%)',
+                        'months' => $months ? $months : '0',
+                    );
+                };
+                $agentPayoutCells = $formatPayout($agentPayout);
+                $parentPayoutCells = $formatPayout($parentPayout);
+                ?>
+                <p class="help-block" style="margin-top:0;">
+                    Commission is paid from the payment-schedule monthly installment:
+                    agent <b><?php echo (int)Agents::$agentMonthlyPayoutPercent?>%</b><?php if($isSubDealer){ ?>, parent <b><?php echo (int)Agents::$parentMonthlyPayoutPercent?>%</b><?php } ?>.
+                    Monthly installment, monthly commission and months come from the payment schedule (no monthly transaction required to display).
+                </p>
+                <div class="col-lg-12" style="padding-left: 0px;">
+                    <table width="100%" class="table table-striped table-bordered table-hover">
+                        <thead>
+                            <tr>
+                                <th>Dealer Name</th>
+                                <th>Dealer Booking #</th>
+                                <th>Commission Slab</th>
+                                <th>%</th>
+                                <th>Total Amount</th>
+                                <th>Agent Commission (PKR)</th>
+                                <th>Monthly Inst.</th>
+                                <th>Monthly Comm.</th>
+                                <th>Months</th>
+                                <th>Paid Commission</th>
+                                <th>Remaining Commission</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        <?php if($isSubDealer){ ?>
+                            <tr>
+                                <td><?php echo CHtml::encode($dealerCommission['parent']->name)?></td>
+                                <td>-</td>
+                                <td>-</td>
+                                <td><?php echo number_format($dealerCommission['parent_percent'], 2, '.', ',')?>%</td>
+                                <td><?php echo number_format($plotTotalAmount, 2, '.', ',')?></td>
+                                <td><?php echo number_format($dealerCommission['parent_amount'])?></td>
+                                <td><?php echo $parentPayoutCells['monthly']?></td>
+                                <td><?php echo $parentPayoutCells['comm']?></td>
+                                <td><?php echo $parentPayoutCells['months']?></td>
+                                <td><?php echo number_format($paidAmount($dealerCommission['parent']->id, $dealerCommission['parent']->name))?></td>
+                                <td><?php echo number_format($remainingAmount($dealerCommission['parent']->id, $dealerCommission['parent']->name, $dealerCommission['parent_amount']))?></td>
+                                <td><?php echo $addCommissionBtn($dealerCommission['parent']->id, $dealerCommission['parent']->name, $dealerCommission['parent_amount'], 'parent')?></td>
+                            </tr>
+                            <tr>
+                                <td><?php echo CHtml::encode($dealerCommission['agent']->name)?></td>
+                                <td><?php echo (int)$dealerCommission['sequence']?></td>
+                                <td><?php echo CHtml::encode($dealerCommission['tier_label'])?></td>
+                                <td><?php echo number_format($dealerCommission['agent_percent'], 2, '.', ',')?>%</td>
+                                <td><?php echo number_format($plotTotalAmount, 2, '.', ',')?></td>
+                                <td><?php echo number_format($dealerCommission['agent_amount'])?></td>
+                                <td><?php echo $agentPayoutCells['monthly']?></td>
+                                <td><?php echo $agentPayoutCells['comm']?></td>
+                                <td><?php echo $agentPayoutCells['months']?></td>
+                                <td><?php echo number_format($paidAmount($dealerCommission['agent']->id, $dealerCommission['agent']->name))?></td>
+                                <td><?php echo number_format($remainingAmount($dealerCommission['agent']->id, $dealerCommission['agent']->name, $dealerCommission['agent_amount']))?></td>
+                                <td><?php echo $addCommissionBtn($dealerCommission['agent']->id, $dealerCommission['agent']->name, $dealerCommission['agent_amount'], 'agent')?></td>
+                            </tr>
+                        <?php } elseif($dealerCommission){ ?>
+                            <tr>
+                                <td><?php echo CHtml::encode($dealerCommission['agent']->name)?></td>
+                                <td><?php echo (int)$dealerCommission['sequence']?></td>
+                                <td><?php echo CHtml::encode($dealerCommission['tier_label'])?></td>
+                                <td><?php echo number_format($dealerCommission['agent_percent'], 2, '.', ',')?>%</td>
+                                <td><?php echo number_format($plotTotalAmount, 2, '.', ',')?></td>
+                                <td><?php echo number_format($dealerCommission['agent_amount'])?></td>
+                                <td><?php echo $agentPayoutCells['monthly']?></td>
+                                <td><?php echo $agentPayoutCells['comm']?></td>
+                                <td><?php echo $agentPayoutCells['months']?></td>
+                                <td><?php echo number_format($paidAmount($dealerCommission['agent']->id, $dealerCommission['agent']->name))?></td>
+                                <td><?php echo number_format($remainingAmount($dealerCommission['agent']->id, $dealerCommission['agent']->name, $dealerCommission['agent_amount']))?></td>
+                                <td><?php echo $addCommissionBtn($dealerCommission['agent']->id, $dealerCommission['agent']->name, $dealerCommission['agent_amount'], 'agent')?></td>
+                            </tr>
+                        <?php } else { ?>
+                            <tr>
+                                <td><?php echo @$booking->agent->name?></td>
+                                <td>-</td>
+                                <td>-</td>
+                                <td><?php echo number_format(@$booking->agent_percentage, 2, '.', ',')?>%</td>
+                                <td><?php echo number_format(@$agentComTotal, 2, '.', ',')?></td>
+                                <td><?php echo $this->Percentage(@$agentComTotal, @$booking->agent_percentage)?></td>
+                                <td><?php echo $agentPayoutCells['monthly']?></td>
+                                <td><?php echo $agentPayoutCells['comm']?></td>
+                                <td><?php echo $agentPayoutCells['months']?></td>
+                                <td><?php echo $booking->agent_id ? number_format($paidAmount($booking->agent_id, @$booking->agent->name)) : '0'?></td>
+                                <td><?php echo $booking->agent_id ? number_format($remainingAmount($booking->agent_id, @$booking->agent->name, $this->Percentage(@$agentComTotal, @$booking->agent_percentage, 0))) : '0'?></td>
+                                <td><?php echo $booking->agent_id ? $addCommissionBtn($booking->agent_id, @$booking->agent->name, $this->Percentage(@$agentComTotal, @$booking->agent_percentage, 0), 'agent') : ''?></td>
+                            </tr>
+                        <?php } ?>
+                        </tbody>
+                    </table>
                 </div>
                 <?php if($booking->agent_id && $expenses){?>
                 <div class="col-lg-12" style="padding-left: 0px;">
@@ -966,6 +982,7 @@ if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
                         <thead>
                             <tr>
                                 <th>Expense Ref No.</th>
+                                <th>Dealer</th>
                                 <th>Desc.</th>
                                 <th>Paid Amount</th>
                                 <th>Payment Mode</th>
@@ -980,6 +997,7 @@ if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
                             <?php $tct = 0;foreach($expenses as $expense):$btn = '';?>
                             <tr style="background-color: lightgray;">
                                 <td><?php echo $this->getExpenseRegNo($expense->id,'expense')?></td>
+                                <td><b><?php echo @$expense->agent->name ? CHtml::encode($expense->agent->name) : CHtml::encode($expense->paid_to)?></b></td>
                                 <td><b><?php echo 'Rs. '.number_format($expense->amount)?></b></td>
                                <td><b><?php echo $expense->description?></b></td>
                                 <td><b><?php echo $expense->payment_mode?></b></td>
@@ -1010,8 +1028,8 @@ if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5){
                             </tr>
                             <?php endforeach;?>
                             <tr>
-                                <td>Total</td>
-                                <td><?php echo 'PKR '.number_format(@$tct);?></td>
+                                <td colspan="2"><b>Total</b></td>
+                                <td colspan="9"><b><?php echo 'PKR '.number_format(@$tct);?></b></td>
                             </tr>
                         </tbody>
                     </table>

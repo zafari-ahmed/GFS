@@ -4,12 +4,15 @@ class AgentController extends Controller
 {
 	public function actionAdd()
 	{
+		AgentCommissionTiers::ensureTable();
 		$data['parents'] = Agents::model()->findAll('parent_id IS NULL');
+		$data['commissionTiers'] = array();
 		$this->render('add',$data);
 	}
 
 	public function actionEdit($id)
 	{
+		AgentCommissionTiers::ensureTable();
 		$data['parents'] = Agents::model()->findAll('parent_id IS NULL');
 		$phaseId = Yii::app()->session->get('userModel')['phase_id'];
 		$data['blocks'] = Plots::model()->findAll(array(
@@ -18,6 +21,11 @@ class AgentController extends Controller
             'condition'=>"phase_id=$phaseId",
         ));
 		$data['agent'] = Agents::model()->findByPk($id);
+		$data['commissionTiers'] = AgentCommissionTiers::model()->findAll(array(
+			'condition' => 'agent_id = :id',
+			'params' => array(':id' => $id),
+			'order' => 'min_bookings ASC, sort_order ASC',
+		));
 		if($data['agent']){
 			$this->render('edit',$data);	
 		} else{
@@ -29,50 +37,149 @@ class AgentController extends Controller
 
 	public function actionIndex()
 	{
-		$data['users'] = Agents::model()->findAll(array('order'=>'parent_id ASC'));
+		$data['users'] = $this->getOrderedAgents(array('agentParent'));
 		$this->render('index',$data);		
+	}
+
+	public function actionExport()
+	{
+		$agents = $this->getOrderedAgents(array('agentParent'));
+
+		header('Content-Type: text/csv; charset=utf-8');
+		header('Content-Disposition: attachment; filename=dealers_'.date('Ymd_His').'.csv');
+
+		$output = fopen('php://output', 'w');
+		fputcsv($output, array('Full Name', 'Parent Name', 'Active Bookings'));
+
+		foreach ($agents as $agent) {
+			fputcsv($output, array(
+				$agent->name,
+				($agent->agentParent && $agent->agentParent->name) ? $agent->agentParent->name : '-',
+				(int)$agent->agentPlots,
+			));
+		}
+
+		fclose($output);
+		Yii::app()->end();
+	}
+
+	protected function getOrderedAgents($with = array('agentParent'))
+	{
+		$agents = Agents::model()->with($with)->findAll(array('order'=>'t.name ASC'));
+		$parents = array();
+		$childrenByParent = array();
+		foreach ($agents as $agent) {
+			if (empty($agent->parent_id)) {
+				$parents[] = $agent;
+			} else {
+				$childrenByParent[$agent->parent_id][] = $agent;
+			}
+		}
+		$ordered = array();
+		foreach ($parents as $parent) {
+			$ordered[] = $parent;
+			if (!empty($childrenByParent[$parent->id])) {
+				foreach ($childrenByParent[$parent->id] as $child) {
+					$ordered[] = $child;
+				}
+				unset($childrenByParent[$parent->id]);
+			}
+		}
+		foreach ($childrenByParent as $children) {
+			foreach ($children as $child) {
+				$ordered[] = $child;
+			}
+		}
+		return $ordered;
+	}
+
+	protected function saveCommissionTiers($agentId)
+	{
+		AgentCommissionTiers::ensureTable();
+		AgentCommissionTiers::model()->deleteAll('agent_id = :id', array(':id' => $agentId));
+		$mins = isset($_POST['commission_min']) ? $_POST['commission_min'] : array();
+		$maxs = isset($_POST['commission_max']) ? $_POST['commission_max'] : array();
+		$pcts = isset($_POST['commission_percent']) ? $_POST['commission_percent'] : array();
+		foreach ($mins as $i => $min) {
+			$max = isset($maxs[$i]) ? trim($maxs[$i]) : '';
+			$pct = isset($pcts[$i]) ? trim($pcts[$i]) : '';
+			if ($min === '' && $max === '' && $pct === '') {
+				continue;
+			}
+			$row = new AgentCommissionTiers;
+			$row->agent_id = $agentId;
+			$row->min_bookings = (int)$min;
+			$row->max_bookings = ($max === '') ? null : (int)$max;
+			$row->percentage = ($pct === '') ? 0 : $pct;
+			$row->sort_order = $i;
+			$row->createdOn = date('Y-m-d H:i:s');
+			$row->save(false);
+		}
+	}
+
+	protected function applyAgentPost($Users)
+	{
+		$Users->attributes = $_POST;
+		$Users->status = 1;
+		if (!isset($_POST['parent_id']) || $_POST['parent_id'] === '') {
+			$Users->parent_id = null;
+		}
+		if (!isset($_POST['percentage']) || $_POST['percentage'] === '') {
+			$Users->percentage = ($Users->percentage !== '' && $Users->percentage !== null) ? $Users->percentage : 0;
+		}
+		if (!isset($_POST['percentage_value']) || $_POST['percentage_value'] === '') {
+			$Users->percentage_value = ($Users->percentage_value !== '' && $Users->percentage_value !== null) ? $Users->percentage_value : 0;
+		}
 	}
 
 	public function actionSave()
 	{
-		if($_POST['name']){
+		if(!empty($_POST['name'])){
 			$Users = new Agents;
-			$Users->attributes = $_POST;
-			$Users->status = 1;
+			$this->applyAgentPost($Users);
 			$Users->save(false);
+			$this->saveCommissionTiers($Users->id);
 			Yii::app()->user->setFlash('success','Agent add successfully.');
             $this->redirect(Yii::app()->baseUrl.'/agent');
 		}
+		$this->redirect(Yii::app()->baseUrl.'/agent');
 	}
 
 	public function actionUpdate()
 	{
-		//echo '<pre>';print_r($_POST);exit;
-		if($_POST['name']){
-			$Users = Agents::model()->findByPk($_POST['id']);
-			$Users->attributes = $_POST;
-			$Users->status = 1;
-			$Users->save(false);
-			if($_POST['plot_number']){
-				//AgentPlots::model()->deleteAll('agent_id = :id',array(':id'=>$_POST['id']));
-				foreach($_POST['plot_number'] as $plots){
-					if($plots){
-						$model = new AgentPlots;
-						$model->agent_id = $_POST['id'];
-						$model->plot_id = $plots;
-						$model->createdOn = date('Y-m-d');
-						$model->payment_schedule_id = null;
-						$model->discount = 0;
-						$model->commission = 0;
-						$model->save(false);
-					}
-				}
-				//Custom plots agent commission change
-				CustomerPlots::model()->updateAll(array('agent_percentage' => $Users->percentage),'agent_id = :agent_id',array(':agent_id' => $Users->id));
-			}
-			Yii::app()->user->setFlash('success','Agent update successfully.');
-            $this->redirect(Yii::app()->baseUrl.'/agent/edit/'.$_POST['id']);
+		if(empty($_POST['name']) || empty($_POST['id'])){
+			Yii::app()->user->setFlash('error','Agent update failed.');
+			$this->redirect(Yii::app()->baseUrl.'/agent');
+			return;
 		}
+
+		$Users = Agents::model()->findByPk($_POST['id']);
+		if(!$Users){
+			Yii::app()->user->setFlash('error','Agent not found.');
+			$this->redirect(Yii::app()->baseUrl.'/agent');
+			return;
+		}
+
+		$this->applyAgentPost($Users);
+		$Users->save(false);
+		$this->saveCommissionTiers($Users->id);
+		if(!empty($_POST['plot_number']) && is_array($_POST['plot_number'])){
+			foreach($_POST['plot_number'] as $plots){
+				if($plots){
+					$model = new AgentPlots;
+					$model->agent_id = $_POST['id'];
+					$model->plot_id = $plots;
+					$model->createdOn = date('Y-m-d');
+					$model->payment_schedule_id = null;
+					$model->discount = 0;
+					$model->commission = 0;
+					$model->save(false);
+				}
+			}
+			CustomerPlots::model()->updateAll(array('agent_percentage' => $Users->percentage),'agent_id = :agent_id',array(':agent_id' => $Users->id));
+		}
+		Yii::app()->user->setFlash('success','Agent update successfully.');
+		$this->redirect(Yii::app()->baseUrl.'/agent/edit/'.$_POST['id']);
 	}
 
 	public function actionDeleteagentplot($id){
