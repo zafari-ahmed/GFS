@@ -482,16 +482,13 @@
                         </li>
                         <?php }?>
                         
-                        <?php /*if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5 || $userModel['user_type']['id'] == 4){?>
+                        <?php if($userModel['user_type']['id'] == 1 || $userModel['user_type']['id'] == 5 || $userModel['user_type']['id'] == 4){?>
                         
                         <li>
                             <a href="#"><i class="fa fa-dashboard fa-fw"></i> Reports<span class="fa arrow"></span></a>
                             <ul class="nav nav-second-level">
                                 <li>
                                     <a href="<?php echo Yii::app()->baseUrl.'/expenses/accounts'?>">Accounts Report</a>
-                                </li>
-                                <li>
-                                    <a href="<?php echo Yii::app()->baseUrl.'/report/cancelled'?>">Cancelled Plots</a>
                                 </li>
                                 <li>
                                     <a href="<?php echo Yii::app()->baseUrl.'/report'?>">Transaction Report</a>
@@ -512,7 +509,7 @@
                                 <?php }?>
                             </ul>
                         </li>
-                        <?php }*/?>
+                        <?php }?>
                         
                         
                         <?php if($userModel['id'] == 38 || $userModel['user_type']['id'] == 7){?>

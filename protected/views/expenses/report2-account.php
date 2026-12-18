@@ -90,24 +90,24 @@
                         <?php $trC = $eC = $pC =  $treCT = $trO = $eO = $treOT = $mT= 0;if(@$result){ foreach(@$result as $date=>$data):?>
                             <tr>
                                 <td><?php echo $date?></td>
-                                <td><?php echo @$data['transaction_cash']?></td>
+                                <td><?php echo number_format(@$data['transaction_cash'])?></td>
                                 <?php $trC = $trC + @$data['transaction_cash']?>
 
-                                <td><?php echo @$data['expense_cash']?></td>
+                                <td><?php echo number_format(@$data['expense_cash'])?></td>
                                 <?php $eC = $eC + @$data['expense_cash']?>
 
                                 <!-- <td><?php //echo @$data['pettyCash_cash']?></td>
                                 <?php //$pC = $pC + @$data['pettyCash_cash']?> -->
                                 
-                                <td><?php echo @$data['transaction_cash']-$data['expense_cash']?></td>
+                                <td><?php echo number_format(@$data['transaction_cash']-$data['expense_cash'])?></td>
                                 <?php $treCT = $treCT + ($data['transaction_cash']-$data['expense_cash'])?>
                                 
-                                <td><?php echo @$data['transaction_other']?></td>
+                                <td><?php echo number_format(@$data['transaction_other'])?></td>
                                 <?php $trO = $trO + @$data['transaction_other']?>
-                                <td><?php echo @$data['expense_other']?></td>
+                                <td><?php echo number_format(@$data['expense_other'])?></td>
                                 <?php $eO = $eO + @$data['expense_other']?>
                                 
-                                <td><?php echo @$data['transaction_other']-$data['expense_other']?></td>
+                                <td><?php echo number_format(@$data['transaction_other']-$data['expense_other'])?></td>
                                 <?php $treOT = $treOT + ($data['transaction_other']-$data['expense_other'])?>
 
                                 
